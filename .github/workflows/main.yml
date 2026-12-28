@@ -1,0 +1,53 @@
+name: Build Codex Desktop (Arch Linux)
+
+on:
+  workflow_dispatch: # Bấm nút Run thủ công bất cứ lúc nào trên tab Actions
+  schedule:
+    - cron: '0 0 * * 1' # Tự động kiểm tra và build lại vào 00:00 UTC mỗi thứ Hai
+
+permissions:
+  contents: write # Cấp quyền để workflow tự tạo Release lưu file .pkg.tar.zst
+
+jobs:
+  build-pacman:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Cài đặt công cụ cơ bản trên container Arch
+        run: |
+          pacman -Syu --noconfirm git sudo base-devel
+
+      - name: Tạo user thường cho makepkg
+        run: |
+          useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+
+      - name: Clone ilysenko/codex-desktop-linux và build gói pacman
+        run: |
+          su - builder -c "
+            git clone --depth 1 https://github.com/ilysenko/codex-desktop-linux.git /home/builder/codex-desktop-linux
+            cd /home/builder/codex-desktop-linux
+            bash scripts/install-deps.sh
+            make build-app
+            make pacman
+          "
+
+      - name: Chuẩn bị file xuất ra
+        run: |
+          mkdir -p output
+          cp /home/builder/codex-desktop-linux/dist/*.pkg.tar.zst output/
+          ls -lh output/
+
+      - name: Lưu file vào Artifacts (tải nhanh trong 90 ngày)
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-desktop-pacman
+          path: output/*.pkg.tar.zst
+
+      - name: Đăng lên GitHub Releases (lưu trữ lâu dài)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Codex Desktop Arch Build #${{ github.run_number }}
+          files: output/*.pkg.tar.zst
