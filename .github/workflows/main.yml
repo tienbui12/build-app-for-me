@@ -1,53 +1,95 @@
 name: Build Codex Desktop (Arch Linux)
 
 on:
-  workflow_dispatch: # Bấm nút Run thủ công bất cứ lúc nào trên tab Actions
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Chỉ build và kiểm tra, không tải lên artifact hay tạo Release
+        type: boolean
+        default: false
   schedule:
-    - cron: '0 0 * * 1' # Tự động kiểm tra và build lại vào 00:00 UTC mỗi thứ Hai
+    - cron: '0 0 * * 1' # 00:00 UTC mỗi thứ Hai
 
-permissions:
-  contents: write # Cấp quyền để workflow tự tạo Release lưu file .pkg.tar.zst
+permissions: {}
 
 jobs:
   build-pacman:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     container:
       image: archlinux:base-devel
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      source_sha: ${{ steps.clone.outputs.sha }}
     steps:
-      - name: Cài đặt công cụ cơ bản trên container Arch
+      - name: Cài công cụ build trên Arch Linux
         run: |
-          pacman -Syu --noconfirm git sudo base-devel
+          pacman -Syu --noconfirm --needed base-devel ca-certificates curl dpkg git gnupg \
+            nodejs npm python rust tar unzip util-linux xz zstd
+          useradd --create-home builder
 
-      - name: Tạo user thường cho makepkg
+      - name: Clone mã nguồn Codex Desktop Linux
+        id: clone
         run: |
-          useradd -m builder
-          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+          cd /home/builder
+          runuser -u builder -- git clone --depth 1 --branch main \
+            https://github.com/ilysenko/codex-desktop-linux.git codex-desktop-linux
+          sha=$(runuser -u builder -- git -C codex-desktop-linux rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Nguồn ilysenko/codex-desktop-linux@$sha" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Clone ilysenko/codex-desktop-linux và build gói pacman
+      - name: Bật Computer Use và build gói pacman
+        working-directory: /home/builder/codex-desktop-linux
         run: |
-          su - builder -c "
-            git clone --depth 1 https://github.com/ilysenko/codex-desktop-linux.git /home/builder/codex-desktop-linux
-            cd /home/builder/codex-desktop-linux
-            bash scripts/install-deps.sh
-            make build-app
-            make pacman
-          "
+          runuser -u builder -- bash -euo pipefail <<'BUILD'
+          # File này được .gitignore bỏ qua nhưng Makefile vẫn đọc khi build.
+          printf '%s\n' '{"enabled":["computer-use-linux"]}' > linux-features/features.json
+          node scripts/lib/linux-features.js --enabled | grep -Fx computer-use-linux
+          make build-native-feature-helpers
+          make build-app
+          make pacman
+          BUILD
 
-      - name: Chuẩn bị file xuất ra
+      - name: Kiểm tra backend và hai trình hỗ trợ trong gói Arch x86_64
         run: |
           mkdir -p output
-          cp /home/builder/codex-desktop-linux/dist/*.pkg.tar.zst output/
-          ls -lh output/
+          cp /home/builder/codex-desktop-linux/dist/codex-desktop-*-x86_64.pkg.tar.zst output/
+          plugin=opt/codex-desktop/resources/plugins/openai-bundled/plugins/unified-computer-use/bin
+          for package in output/*.pkg.tar.zst; do
+            bsdtar -tf "$package" | sed 's|^\./||' > package-files.txt
+            for helper in linux cosmic indicator; do
+              grep -Fx "$plugin/codex-computer-use-$helper" package-files.txt
+            done
+          done
 
-      - name: Lưu file vào Artifacts (tải nhanh trong 90 ngày)
-        uses: actions/upload-artifact@v4
+      - name: Lưu gói Arch vào Artifacts
+        if: ${{ !inputs.verify_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: codex-desktop-pacman
           path: output/*.pkg.tar.zst
+          if-no-files-found: error
+          compression-level: 0
 
-      - name: Đăng lên GitHub Releases (lưu trữ lâu dài)
-        uses: softprops/action-gh-release@v2
+  release:
+    needs: build-pacman
+    if: ${{ !inputs.verify_only }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Codex Desktop Arch Build #${{ github.run_number }}
-          files: output/*.pkg.tar.zst
+          name: codex-desktop-pacman
+          path: output
+      - name: Đăng gói đã kiểm tra lên GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.build-pacman.outputs.source_sha }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" output/*.pkg.tar.zst \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Codex Desktop Arch Build #$GITHUB_RUN_NUMBER" \
+            --notes "Arch Linux x86_64 · Computer Use · https://github.com/ilysenko/codex-desktop-linux/commit/$SOURCE_SHA"
