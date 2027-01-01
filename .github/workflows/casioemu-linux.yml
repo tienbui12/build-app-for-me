@@ -1,4 +1,5 @@
 name: Build CasioEmuMsvc (CachyOS / Arch Linux)
+run-name: CasioEmu Linux extended features (${{ github.ref_name }})
 
 on:
   push:
@@ -17,6 +18,10 @@ on:
         type: string
         default: stable
         required: true
+      single_window:
+        description: Embed debugger in the calculator window (alternative layout)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +32,8 @@ jobs:
     timeout-minutes: 60
     container:
       image: archlinux:base-devel
+    env:
+      CASIOEMU_SINGLE_WINDOW: ${{ inputs.single_window && 'ON' || 'OFF' }}
     defaults:
       run:
         shell: bash
@@ -36,7 +43,9 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel ca-certificates git cmake clang ninja libgcc 'libstdc++' \
             python curl zlib openssl libx11 libxext libxrandr libxcursor libxi \
             libxinerama libxfixes libxss libxxf86vm libglvnd alsa-lib libpulse \
-            wayland libxkbcommon libsecret dbus xorg-server-xvfb xorg-xauth mesa
+            wayland libxkbcommon libsecret dbus xorg-server-xvfb xorg-xauth mesa \
+            libavif libwebp libjxl libtiff libpng libjpeg-turbo ffmpeg zenity \
+            xdg-utils ttf-dejavu imagemagick pkgconf
           useradd --create-home builder
 
       - name: Checkout build recipes
@@ -60,10 +69,40 @@ jobs:
           sha=$(runuser -u builder -- git -C /home/builder/package/source rev-parse HEAD)
           echo "Source: telecomadm1145/CasioEmuMsvc@$sha" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build CachyOS / Arch x86_64 package
+      - name: Audit feature switches across the upstream source tree
+        run: |
+          mkdir -p output
+          runuser -u builder -- python /home/builder/package/audit-source.py \
+            /home/builder/package/source /home/builder/package/audit
+          cp /home/builder/package/audit/*.txt output/
+          cp packaging/casioemu/FEATURES.md packaging/casioemu/linux-features.patch output/
+          cat packaging/casioemu/FEATURES.md >> "$GITHUB_STEP_SUMMARY"
+          echo "Debugger single-window layout: $CASIOEMU_SINGLE_WINDOW" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and test CachyOS / Arch extended feature package
         run: |
           cd /home/builder/package
-          runuser -u builder -- makepkg --noconfirm
+          runuser -u builder -- env CASIOEMU_SINGLE_WINDOW="$CASIOEMU_SINGLE_WINDOW" \
+            makepkg --noconfirm --log
+
+      - name: Verify enabled features and decode extended image formats
+        run: |
+          build=/home/builder/package/src/build
+          # Cache contents are public build options; no service credentials are used.
+          cp "$build/CMakeCache.txt" output/CMakeCache.txt
+          cp "$build/compile_commands.json" output/compile_commands.json
+          grep -q CASIOEMU_ENABLE_KEYBOARD_KI_WRITE "$build/compile_commands.json"
+          grep -q 'CASIOEMU_HAS_LIBSECRET=1' "$build/compile_commands.json"
+          for format in AVIF BMP GIF JPG JXL LBM PCX PNG PNM QOI SVG TGA TIF WEBP XCF XPM XV JPG_SAVE PNG_SAVE; do
+            grep -q "^SDL2IMAGE_$format:BOOL=ON$" "$build/CMakeCache.txt"
+          done
+          install -d -o builder -g builder /home/builder/feature-test
+          cd /home/builder/feature-test
+          for format in png jpg tif webp jxl avif; do
+            magick -size 16x16 xc:green "sample.$format"
+          done
+          chown builder:builder sample.*
+          runuser -u builder -- "$build/casioemu-feature-check" sample.* | tee "$GITHUB_WORKSPACE/output/feature-check.log"
 
       - name: Install package and verify shared libraries
         run: |
@@ -71,7 +110,7 @@ jobs:
           cp /home/builder/package/casioemu-msvc-*.pkg.tar.zst output/
           pacman -U --noconfirm output/*.pkg.tar.zst
           pacman -Qkk casioemu-msvc
-          for binary in /usr/lib/casioemu-msvc/CasioEmuMsvc /usr/lib/casioemu-msvc/crashpad_handler; do
+          for binary in /usr/lib/casioemu-msvc/CasioEmuMsvc /usr/lib/casioemu-msvc/crashpad_handler /usr/bin/casioemu-luacvtcf; do
             test -x "$binary"
             ldd "$binary" | tee -a output/ldd.txt
           done
@@ -83,12 +122,34 @@ jobs:
         run: |
           set +e
           runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
+            XDG_DATA_HOME=/home/builder/smoke-startup \
             timeout 20s xvfb-run -a casioemu > output/smoke-test.log 2>&1
           status=$?
           set -e
           cat output/smoke-test.log
           # A GUI that stays open is expected to be stopped by timeout.
           test "$status" -eq 124
+
+      - name: Smoke test debugger and SPI integration with a blank paused model
+        run: |
+          fixture=/home/builder/debugger-fixture
+          data=/home/builder/smoke-debugger/casioemu-msvc
+          install -d -o builder -g builder "$fixture" "$data"
+          casioemu-luacvtcf packaging/casioemu/smoke-model.lua "$fixture/config.bin"
+          truncate -s 1M "$fixture/rom.bin"
+          truncate -s 1M "$data/sdcard.img"
+          magick -size 320x640 xc:white "$fixture/interface.png"
+          chown -R builder:builder "$fixture" "$data"
+          set +e
+          runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
+            XDG_DATA_HOME=/home/builder/smoke-debugger \
+            timeout 20s xvfb-run -a stdbuf -oL casioemu "model=$fixture" paused=1 \
+            > output/debugger-smoke.log 2>&1
+          status=$?
+          set -e
+          cat output/debugger-smoke.log
+          test "$status" -eq 124
+          grep -q 'Loaded sdcard.img' output/debugger-smoke.log
 
       - name: Save package and verification logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -108,3 +169,5 @@ jobs:
             output/*.log
             output/*.txt
             /home/builder/package/src/build/CMakeFiles/CMakeConfigureLog.yaml
+            /home/builder/package/*.log
+            /home/builder/package/src/build/Testing/Temporary/LastTest.log

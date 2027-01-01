@@ -1,0 +1,376 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a6d2577..18670df 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -60,10 +60,10 @@ endif()
+ add_subdirectory(SDL)
+ 
+ # Compilation of companion libraries
+-set(SDL2IMAGE_AVIF OFF CACHE BOOL "Disable AVIF" FORCE)
+-set(SDL2IMAGE_WEBP OFF CACHE BOOL "Disable WEBP" FORCE)
+-set(SDL2IMAGE_JXL OFF CACHE BOOL "Disable JXL" FORCE)
+-set(SDL2IMAGE_TIF OFF CACHE BOOL "Disable TIFF" FORCE)
++set(SDL2IMAGE_AVIF ON CACHE BOOL "Enable AVIF" FORCE)
++set(SDL2IMAGE_WEBP ON CACHE BOOL "Enable WEBP" FORCE)
++set(SDL2IMAGE_JXL ON CACHE BOOL "Enable JXL" FORCE)
++set(SDL2IMAGE_TIF ON CACHE BOOL "Enable TIF" FORCE)
+ add_subdirectory(SDL_image)
+ #add_subdirectory(SDL_mixer)
+ #add_subdirectory(SDL_ttf)
+@@ -82,6 +82,7 @@ endif()
+ 
+ # Your game and its CMakeLists.txt are in a subfolder named "src"
+ add_subdirectory(CasioEmuMsvc)
++include("${CMAKE_SOURCE_DIR}/linux-features.cmake")
+ 
+ if(WIN32 AND BUILD_EXECUTABLE AND BUILD_MCP_PLUGIN)
+     add_subdirectory(McpPlugin)
+diff --git a/CasioEmuMsvc/src/Chipset/Chipset.cpp b/CasioEmuMsvc/src/Chipset/Chipset.cpp
+index 57306ee..63723ca 100644
+--- a/CasioEmuMsvc/src/Chipset/Chipset.cpp
++++ b/CasioEmuMsvc/src/Chipset/Chipset.cpp
+@@ -697,12 +697,12 @@ namespace casioemu {
+ 			if (emulator.hardware_id == HW_CLASSWIZ)
+ 				peripherals.push_front(CreateFlash(emulator));
+ 		}
+-		// auto spi = QueryInterface<ISpiProvider>();
+-		// if (spi)
+-		//	new FakeSdCard(spi);
++		if (auto* spi = QueryInterface<ISpiProvider>())
++			sdcard = std::make_unique<::FakeSdCard>(spi);
+ 	}
+ 
+ 	void Chipset::DestructPeripherals() {
++		sdcard.reset();
+ 		if (!IsEpsFamily(emulator.hardware_id) && emulator.hardware_id != HW_TI_MULTI_VIEW &&
+ 			emulator.hardware_id != HW_TI_MATH_PRINT)
+ 			region_BLKCON.Kill();
+diff --git a/CasioEmuMsvc/src/Chipset/Chipset.hpp b/CasioEmuMsvc/src/Chipset/Chipset.hpp
+index 29dda45..dba877c 100644
+--- a/CasioEmuMsvc/src/Chipset/Chipset.hpp
++++ b/CasioEmuMsvc/src/Chipset/Chipset.hpp
+@@ -12,6 +12,9 @@
+ #include <functional>
+ #include <iosfwd>
+ #include <mutex>
++#include <memory>
++
++class FakeSdCard;
+ #include <span>
+ #include <string>
+ #include <thread>
+@@ -47,6 +50,7 @@ namespace casioemu {
+ 
+ 	private:
+ 		std::forward_list<Peripheral*> peripherals;
++		std::unique_ptr<::FakeSdCard> sdcard;
+ 
+ 		/**
+ 		 * A bunch of internally used methods for encapsulation purposes.
+diff --git a/CasioEmuMsvc/src/Gui/ThemeManager.h b/CasioEmuMsvc/src/Gui/ThemeManager.h
+index da47e4d..7380a64 100644
+--- a/CasioEmuMsvc/src/Gui/ThemeManager.h
++++ b/CasioEmuMsvc/src/Gui/ThemeManager.h
+@@ -27,7 +27,7 @@
+ 	CFG_VAR(float, scale, THEME_DEFAULT_SCALE)\
+ 	CFG_STR(injectionFilePath, 256, THEME_DEFAULT_INJECTION_FILE_PATH)\
+ 	CFG_VAR(bool, lowPerformanceMode, false)\
+-	CFG_VAR(bool, enableAutoTint, false)\
++	CFG_VAR(bool, enableAutoTint, true)\
+ 	CFG_VAR(ImVec4, seedColor, ImVec4(0.5f, 0.5f, 0.5f, 1.0f))\
+ 	CFG_VAR(bool, enableDiscordRPC, true)\
+ 	CFG_VAR(int, windowX, SDL_WINDOWPOS_CENTERED)\
+diff --git a/CasioEmuMsvc/src/Gui/Ui.cpp b/CasioEmuMsvc/src/Gui/Ui.cpp
+index f1e8b7d..71f2593 100644
+--- a/CasioEmuMsvc/src/Gui/Ui.cpp
++++ b/CasioEmuMsvc/src/Gui/Ui.cpp
+@@ -123,10 +123,10 @@ void RenderStatusBar() {
+ 
+ static ImGuiID RenderDockSpace(float reservedBottom) {
+ 	ImGuiViewport* viewport = ImGui::GetMainViewport();
+-	float dockHeight = viewport->Size.y - reservedBottom;
++	float dockHeight = viewport->Size.y - reservedBottom - ImGui::GetFrameHeight();
+ 	if (dockHeight < 1.0f) dockHeight = 1.0f;
+ 
+-	ImGui::SetNextWindowPos(viewport->Pos);
++	ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x, viewport->Pos.y + ImGui::GetFrameHeight()));
+ 	ImGui::SetNextWindowSize(ImVec2(viewport->Size.x, dockHeight));
+ 	ImGui::SetNextWindowViewport(viewport->ID);
+ 	ImGui::SetNextWindowBgAlpha(0.0f);
+@@ -168,58 +168,66 @@ static void RenderDebuggerGuiWindows() {
+ 	RenderStatusBar();
+ #endif
+ 
+-	//	ImGui::Begin("Testing");
+-	//	if (ImGui::Button("Crash"_lc)) {
+-	//		throw 0;
+-	//	}
+-	//	// --- 新增：手动反馈选项 ---
+-	// #ifdef ENABLE_SENTRY
+-	//	ImGui::SameLine(); // 放在 Crash 按钮旁边
+-	//	if (ImGui::Button("Send Feedback"_lc)) {
+-	//		// 重置之前的输入内容
+-	//		memset(sentry_user_comments, 0, sizeof(sentry_user_comments));
+-	//		show_sentry_feedback = true;
+-	//	}
+-	// #endif
+-	//	ImGui::End();
+-	//	// --- Sentry 反馈对话框逻辑 ---
+-	// #ifdef ENABLE_SENTRY
+-	//	if (show_sentry_feedback) {
+-	//		// 确保每一帧都调用 OpenPopup，直到它真正打开
+-	//		ImGui::OpenPopup("User Feedback");
+-	//	}
+-	//
+-	//	// 使用 Modal 窗口确保反馈过程不被打断
+-	//	if (ImGui::BeginPopupModal("User Feedback", &show_sentry_feedback, ImGuiWindowFlags_AlwaysAutoResize)) {
+-	//		ImGui::Text("Help us improve CasioEmuMsvc!");
+-	//		ImGui::Separator();
+-	//
+-	//		ImGui::Text("Email (Optional):");
+-	//		ImGui::InputText("##email", sentry_user_email, IM_ARRAYSIZE(sentry_user_email));
+-	//
+-	//		ImGui::Text("What happened?");
+-	//		ImGui::InputTextMultiline("##comments", sentry_user_comments, IM_ARRAYSIZE(sentry_user_comments),
+-	//			ImVec2(350, 120), ImGuiInputTextFlags_AllowTabInput);
+-	//
+-	//		if (ImGui::Button("Submit", ImVec2(120, 0))) {
+-	//			auto uuid = Binary::LoadOrInit("uuid.bin", util::Random::getRandomObject<sentry_uuid_t>());
+-	//			char buf[37]{};
+-	//			sentry_uuid_as_string(&uuid, buf);
+-	//			sentry_value_t feedback = sentry_value_new_feedback(sentry_user_comments, sentry_user_email, buf, 0);
+-	//			sentry_capture_feedback(feedback);
+-	//
+-	//			show_sentry_feedback = false;
+-	//			ImGui::CloseCurrentPopup();
+-	//		}
+-	//
+-	//		ImGui::SameLine();
+-	//		if (ImGui::Button("Cancel", ImVec2(120, 0))) {
+-	//			show_sentry_feedback = false;
+-	//			ImGui::CloseCurrentPopup();
+-	//		}
+-	//		ImGui::EndPopup();
+-	//	}
+-	// #endif
++	static bool show_demo = false;
++	static bool show_metrics = false;
++	if (ImGui::BeginMainMenuBar()) {
++		if (ImGui::BeginMenu("Tools")) {
++			if (ImGui::MenuItem("Open all tools"))
++				for (auto* tool : windows) tool->open = true;
++			for (auto* tool : windows)
++				ImGui::MenuItem(tool->name, nullptr, &tool->open);
++			ImGui::EndMenu();
++		}
++		if (ImGui::BeginMenu("Diagnostics")) {
++			ImGui::MenuItem("ImGui demo", nullptr, &show_demo);
++			ImGui::MenuItem("ImGui metrics", nullptr, &show_metrics);
++#ifdef ENABLE_SENTRY
++			if (ImGui::MenuItem("Send feedback")) {
++				memset(sentry_user_comments, 0, sizeof(sentry_user_comments));
++				show_sentry_feedback = true;
++			}
++#endif
++			ImGui::EndMenu();
++		}
++		ImGui::EndMainMenuBar();
++	}
++	if (show_demo) ImGui::ShowDemoWindow(&show_demo);
++	if (show_metrics) ImGui::ShowMetricsWindow(&show_metrics);
++
++#ifdef ENABLE_SENTRY
++	if (show_sentry_feedback) {
++		// 确保每一帧都调用 OpenPopup，直到它真正打开
++		ImGui::OpenPopup("User Feedback");
++	}
++
++	// 使用 Modal 窗口确保反馈过程不被打断
++	if (ImGui::BeginPopupModal("User Feedback", &show_sentry_feedback, ImGuiWindowFlags_AlwaysAutoResize)) {
++		ImGui::Text("Help us improve CasioEmuMsvc!");
++		ImGui::Separator();
++
++		ImGui::Text("Email (Optional):");
++		ImGui::InputText("##email", sentry_user_email, IM_ARRAYSIZE(sentry_user_email));
++
++		ImGui::Text("What happened?");
++		ImGui::InputTextMultiline("##comments", sentry_user_comments, IM_ARRAYSIZE(sentry_user_comments),
++			ImVec2(350, 120), ImGuiInputTextFlags_AllowTabInput);
++
++		if (ImGui::Button("Submit", ImVec2(120, 0))) {
++			sentry_value_t feedback = sentry_value_new_feedback(sentry_user_comments, sentry_user_email, "", nullptr);
++			sentry_capture_feedback(feedback);
++
++			show_sentry_feedback = false;
++			ImGui::CloseCurrentPopup();
++		}
++
++		ImGui::SameLine();
++		if (ImGui::Button("Cancel", ImVec2(120, 0))) {
++			show_sentry_feedback = false;
++			ImGui::CloseCurrentPopup();
++		}
++		ImGui::EndPopup();
++	}
++#endif
+ 
+ #ifdef SINGLE_WINDOW
+ 	ImGui::SetNextWindowBgAlpha(0.0f);
+diff --git a/CasioEmuMsvc/src/Gui/VariableWindow.cpp b/CasioEmuMsvc/src/Gui/VariableWindow.cpp
+index 834ab1c..9bd7306 100644
+--- a/CasioEmuMsvc/src/Gui/VariableWindow.cpp
++++ b/CasioEmuMsvc/src/Gui/VariableWindow.cpp
+@@ -31,10 +31,10 @@ void VariableWindow::RenderCore() {
+ 	}
+ 
+ 	char* base_addr = n_ram_buffer - casioemu::GetRamBaseAddr(m_emu->hardware_id);
+-	static bool showaddr = false;
+-	static bool showhex = false;
++	static bool showaddr = true;
++	static bool showhex = true;
+ 	static bool showimg_auto = true;
+-	static bool showimg_f = false;
++	static bool showimg_f = true;
+ 
+ 	bool is_in_im = (*(base_addr + casioemu::GetModeOffset(m_emu->hardware_id)) & 0xFF) == 0xC4;
+ 	bool s_im = showimg_f ? 1 : (showimg_auto ? is_in_im : 0);
+diff --git a/CasioEmuMsvc/src/Gui/hex.hpp b/CasioEmuMsvc/src/Gui/hex.hpp
+index 352f9e0..41d4edd 100644
+--- a/CasioEmuMsvc/src/Gui/hex.hpp
++++ b/CasioEmuMsvc/src/Gui/hex.hpp
+@@ -130,7 +130,7 @@ struct MemoryEditor {
+ 		Cols = 16;
+ #endif
+ 		OptShowOptions = true;
+-		OptShowDataPreview = false;
++		OptShowDataPreview = true;
+ 		OptShowHexII = false;
+ 		OptShowAscii = true;
+ 		OptGreyOutZeroes = true;
+diff --git a/CasioEmuMsvc/src/Peripheral/SD/FakeSdCard.h b/CasioEmuMsvc/src/Peripheral/SD/FakeSdCard.h
+index 7ea2538..9fb69d9 100644
+--- a/CasioEmuMsvc/src/Peripheral/SD/FakeSdCard.h
++++ b/CasioEmuMsvc/src/Peripheral/SD/FakeSdCard.h
+@@ -1,4 +1,7 @@
+-﻿#include "Spi.h"
++﻿#pragma once
++#include "Spi.h"
++#include <iostream>
++#include <stdexcept>
+ #include <array>
+ #include <cstdint>
+ #include <fstream>
+@@ -29,12 +32,16 @@ public:
+ 			std::cout << "[FakeSdCard][Warn] No sdcard.img, disabling...\n";
+ 		}
+ 		else {
+-			spi->SetRecvHandler([this](uint8_t d) { OnRead(d); });
+ 			LoadImage("sdcard.img");
++			if (imageData.size() < 512 * 1024 || imageData.size() % 512 != 0)
++				throw std::runtime_error("sdcard.img must contain aligned 512-byte blocks and be at least 512 KiB");
++			spi->SetRecvHandler([this](uint8_t d) { OnRead(d); });
+ 			std::cout << "[FakeSdCard][Info] Loaded sdcard.img.\n";
+ 		}
+ 	}
+ 
++~FakeSdCard() { spi->SetRecvHandler({}); }
++
+ private:
+ 	enum class State {
+ 		WaitingCommand,
+@@ -97,18 +104,22 @@ private:
+ 		case State::ReadingCommand:
+ 			commandBuffer[commandIndex++] = data;
+ 			if (commandIndex == 6) {
+-				ProcessCommand();
+ 				state = State::WaitingCommand;
++				ProcessCommand();
+ 			}
+ 			break;
+ 
+ 		case State::ReadingData:
++			if (data != 0xFE) break;
++			state = State::WritingData;
++			break;
++		case State::WritingData:
+ 			blockBuffer.push_back(data);
+ 			if (blockBuffer.size() == 512) {
+ 				// Write block to image
+-				if (currentBlock * 512 + 512 <= imageData.size()) {
++				if (currentBlock < imageData.size() / 512) {
+ 					std::copy(blockBuffer.begin(), blockBuffer.end(),
+-						imageData.begin() + currentBlock * 512);
++						imageData.begin() + static_cast<size_t>(currentBlock) * 512);
+ 					SaveImage("sdcard.img");
+ 				}
+ 				// Send success response
+@@ -155,7 +166,7 @@ private:
+ 
+ 		case SdCommand::CMD17: // READ_SINGLE_BLOCK
+ 			currentBlock = argument;
+-			if (currentBlock * 512 >= imageData.size()) {
++			if (currentBlock >= imageData.size() / 512) {
+ 				spi->Send(R1_ILLEGAL_CMD);
+ 				break;
+ 			}
+@@ -163,7 +174,7 @@ private:
+ 			spi->Send(0xFE); // Start block token
+ 			// Send block data
+ 			for (size_t i = 0; i < 512; i++) {
+-				spi->Send(imageData[currentBlock * 512 + i]);
++				spi->Send(imageData[static_cast<size_t>(currentBlock) * 512 + i]);
+ 			}
+ 			// Send CRC (dummy)
+ 			spi->Send(0xFF);
+@@ -172,7 +183,7 @@ private:
+ 
+ 		case SdCommand::CMD24: // WRITE_BLOCK
+ 			currentBlock = argument;
+-			if (currentBlock * 512 >= imageData.size()) {
++			if (currentBlock >= imageData.size() / 512) {
+ 				spi->Send(R1_ILLEGAL_CMD);
+ 				break;
+ 			}
+diff --git a/CasioEmuMsvc/src/casioemu.cpp b/CasioEmuMsvc/src/casioemu.cpp
+index 540853c..4245f5e 100644
+--- a/CasioEmuMsvc/src/casioemu.cpp
++++ b/CasioEmuMsvc/src/casioemu.cpp
+@@ -272,7 +272,7 @@ int main(int argc, char* argv[]) {
+ 	if (SDL_Init(sdlFlags) != 0)
+ 		PANIC("SDL_Init failed: %s\n", SDL_GetError());
+ 
+-	int imgFlags = IMG_INIT_PNG;
++	int imgFlags = IMG_INIT_PNG | IMG_INIT_JPG | IMG_INIT_TIF | IMG_INIT_WEBP | IMG_INIT_JXL | IMG_INIT_AVIF;
+ 	if (IMG_Init(imgFlags) != imgFlags)
+ 		PANIC("IMG_Init failed: %s\n", IMG_GetError());
+ 	if (headless && argv_map["model"].empty()) {
+diff --git a/lua_config_convert/CMakeLists.txt b/lua_config_convert/CMakeLists.txt
+index 672db08..19572c9 100644
+--- a/lua_config_convert/CMakeLists.txt
++++ b/lua_config_convert/CMakeLists.txt
+@@ -7,9 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
+ 
+ add_subdirectory(lua-5.4.8)
+ add_executable(luacvtcf lua_config_convert.cpp)
++target_include_directories(luacvtcf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../CasioEmuMsvc/src")
+ target_link_libraries(luacvtcf PUBLIC lua)
+ 
+ include(GNUInstallDirs)
+ install(TARGETS luacvtcf
+     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+-)
+\ No newline at end of file
++)
+diff --git a/lua_config_convert/lua_config_convert.cpp b/lua_config_convert/lua_config_convert.cpp
+index 448c5e4..98b5952 100644
+--- a/lua_config_convert/lua_config_convert.cpp
++++ b/lua_config_convert/lua_config_convert.cpp
+@@ -4,7 +4,7 @@
+ #include <iostream>
+ #include <iomanip>
+ #include "a.h"
+-#include "../CasioEmuMsvc/ModelInfo.h" // 隔壁老王.png
++#include "../CasioEmuMsvc/src/ModelInfo.h" // 隔壁老王.png
+ lua_State* ls;
+ lua_Integer lsr;
+ 

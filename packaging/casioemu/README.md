@@ -5,6 +5,10 @@ Workflow `Build CasioEmuMsvc (CachyOS / Arch Linux)` dùng runner GitHub thườ
 `telecomadm1145/CasioEmuMsvc`, mặc định nhánh `stable`; commit thực tế được
 ghi trong `SOURCE_COMMIT.txt`. Các submodule giữ nguyên commit upstream.
 
+Bản mở rộng tính năng áp dụng `linux-features.patch` trước khi build. Xem
+`FEATURES.md` để biết tính năng được bật và các phần cần port/khóa dịch vụ.
+Menu Tools/Diagnostics nằm trong debugger sau khi mở model.
+
 Giải nén artifact, mở terminal tại thư mục vừa giải nén và cài bằng:
 
 ```sh
@@ -22,3 +26,5 @@ với ROM hay GPU/Wayland trên máy thực. Log được đính kèm artifact.
 
 Để build lại, vào Actions, chọn workflow trên, bấm Run workflow và nhập
 nhánh, tag hoặc commit upstream vào `source_ref`.
+Có thể bật `single_window` để dùng bố cục debugger chung cửa sổ; mặc định là
+cửa sổ debugger riêng. Gói kèm `casioemu-luacvtcf model.lua config.bin`.
