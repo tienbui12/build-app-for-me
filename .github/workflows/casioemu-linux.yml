@@ -1,6 +1,11 @@
 name: Build CasioEmuMsvc (CachyOS / Arch Linux)
 
 on:
+  push:
+    branches: [ags-builds]
+    paths:
+      - '.github/workflows/casioemu-linux.yml'
+      - 'packaging/casioemu/**'
   pull_request:
     paths:
       - '.github/workflows/casioemu-linux.yml'
