@@ -79,7 +79,14 @@ def exercise(client):
     require(client.tool("read_register", name="r0")["value"] == 7, "Register write did not persist")
     client.tool("write_register", name="r0", value=previous)
     require(len(client.tool("read_memory", address=0, size=16)["bytes"]) == 16, "Memory read failed")
-    require(bool(client.tool("disassemble", address=0, count=8)["lines"]), "No disassembly returned")
+    # The debugger decodes the model ROM asynchronously after opening its window.
+    deadline = time.monotonic() + 30
+    while True:
+        lines = client.tool("disassemble", address=0, count=8)["lines"]
+        if lines or time.monotonic() >= deadline:
+            break
+        time.sleep(0.1)
+    require(bool(lines), "Disassembly did not become ready within 30 seconds")
     invalid = client.request("tools/call", {
         "name": "read_memory", "arguments": {"address": -1, "size": 1}
     })
