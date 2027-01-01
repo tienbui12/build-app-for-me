@@ -40,6 +40,8 @@ jobs:
     steps:
       - name: Install Arch build and runtime dependencies
         run: |
+          # Keep packaged documentation so pacman -Qkk can verify every file.
+          sed -i '/^[[:space:]]*NoExtract[[:space:]]*=/d' /etc/pacman.conf
           pacman -Syu --noconfirm --needed base-devel ca-certificates git cmake clang ninja libgcc 'libstdc++' \
             python curl zlib openssl libx11 libxext libxrandr libxcursor libxi \
             libxinerama libxfixes libxss libxxf86vm libglvnd alsa-lib libpulse \
