@@ -18,6 +18,7 @@ phải áp dụng sạch; upstream đổi cấu trúc sẽ làm build dừng đ�
 | Discord RPC, crash reporting, libsecret, RAM persistence, SVG models, cập nhật, screenshot, mirror, LCD temporal/history, buzzer | Giữ bật chức năng sẵn có theo phần cứng; libsecret bắt buộc được phát hiện | src/Config.hpp; src/Peripheral; src/StartupUi; src/Ext |
 | Quay video và hộp thoại chọn tệp | Bổ sung ffmpeg, zenity và xdg-utils vào phụ thuộc gói | src/Peripheral/ScreenOutput.cpp; src/Ext/SysDialog.cpp |
 | Chuyển model.lua thành config.bin | Build và đóng gói casioemu-luacvtcf; sửa đường dẫn include cũ; chạy thử chuyển cấu hình tổng hợp | lua_config_convert |
+| RomPacker CLI | Bổ sung target Linux casioemu-rompacker, dùng mã nguồn upstream; kiểm tra đóng/mở gói dữ liệu tổng hợp | RomPacker/RomPacker.cpp |
 | SINGLE_WINDOW | Có input single_window trong Run workflow; mặc định OFF để dùng debugger cửa sổ riêng. Hai bố cục là lựa chọn thay thế | src/Config.hpp; src/Gui/Ui.cpp |
 
 Các đường dẫn `src/` trên thuộc thư mục `CasioEmuMsvc/`.

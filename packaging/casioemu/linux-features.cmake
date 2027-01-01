@@ -17,6 +17,17 @@ foreach(format AVIF BMP GIF JPG JXL LBM PCX PNG PNM QOI SVG TGA TIF WEBP XCF XPM
     endif()
 endforeach()
 add_subdirectory(lua_config_convert)
+add_executable(casioemu-rompacker
+    RomPacker/RomPacker.cpp
+    CasioEmuMsvc/src/ModelConfig.cpp
+    CasioEmuMsvc/src/SvgBoardModelLoader.cpp
+    CasioEmuMsvc/src/ModelResourceStore.cpp
+    CasioEmuMsvc/third_party/tinyxml2/tinyxml2.cpp
+)
+target_include_directories(casioemu-rompacker PRIVATE
+    CasioEmuMsvc/src CasioEmuMsvc/src/Ext CasioEmuMsvc/src/Containers CasioEmuMsvc/third_party)
+target_compile_features(casioemu-rompacker PRIVATE cxx_std_20)
+target_link_libraries(casioemu-rompacker PRIVATE SDL2::SDL2 SDL2_image::SDL2_image-static)
 enable_testing()
 add_executable(casioemu-feature-check linux-feature-check.cpp)
 target_link_libraries(casioemu-feature-check PRIVATE SDL2::SDL2 SDL2_image::SDL2_image-static)

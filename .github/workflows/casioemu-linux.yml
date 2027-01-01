@@ -45,7 +45,7 @@ jobs:
             libxinerama libxfixes libxss libxxf86vm libglvnd alsa-lib libpulse \
             wayland libxkbcommon libsecret dbus xorg-server-xvfb xorg-xauth mesa \
             libavif libwebp libjxl libtiff libpng libjpeg-turbo ffmpeg zenity \
-            xdg-utils ttf-dejavu imagemagick pkgconf
+            xdg-utils ttf-dejavu imagemagick libheif pkgconf
           useradd --create-home builder
 
       - name: Checkout build recipes
@@ -110,7 +110,7 @@ jobs:
           cp /home/builder/package/casioemu-msvc-*.pkg.tar.zst output/
           pacman -U --noconfirm output/*.pkg.tar.zst
           pacman -Qkk casioemu-msvc
-          for binary in /usr/lib/casioemu-msvc/CasioEmuMsvc /usr/lib/casioemu-msvc/crashpad_handler /usr/bin/casioemu-luacvtcf; do
+          for binary in /usr/lib/casioemu-msvc/CasioEmuMsvc /usr/lib/casioemu-msvc/crashpad_handler /usr/bin/casioemu-luacvtcf /usr/bin/casioemu-rompacker; do
             test -x "$binary"
             ldd "$binary" | tee -a output/ldd.txt
           done
@@ -139,6 +139,10 @@ jobs:
           truncate -s 1M "$fixture/rom.bin"
           truncate -s 1M "$data/sdcard.img"
           magick -size 320x640 xc:white "$fixture/interface.png"
+          casioemu-rompacker pack /home/builder/fixture.rompack "$fixture"
+          casioemu-rompacker unpack /home/builder/fixture.rompack /home/builder/fixture-roundtrip
+          cmp "$fixture/rom.bin" /home/builder/fixture-roundtrip/rom.bin
+          cmp "$fixture/interface.png" /home/builder/fixture-roundtrip/interface.png
           chown -R builder:builder "$fixture" "$data"
           set +e
           runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \

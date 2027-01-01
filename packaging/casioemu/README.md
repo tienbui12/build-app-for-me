@@ -28,3 +28,5 @@ với ROM hay GPU/Wayland trên máy thực. Log được đính kèm artifact.
 nhánh, tag hoặc commit upstream vào `source_ref`.
 Có thể bật `single_window` để dùng bố cục debugger chung cửa sổ; mặc định là
 cửa sổ debugger riêng. Gói kèm `casioemu-luacvtcf model.lua config.bin`.
+Có thêm `casioemu-rompacker pack ten-goi.rompack thu-muc-model` và
+`casioemu-rompacker unpack ten-goi.rompack thu-muc-dich`.

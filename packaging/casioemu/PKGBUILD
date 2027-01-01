@@ -60,6 +60,7 @@ package() {
   git -C "$startdir/source" rev-parse HEAD > "$appdir/SOURCE_COMMIT"
   install -Dm755 "$srcdir/casioemu" "$pkgdir/usr/bin/casioemu"
   install -Dm755 build/lua_config_convert/luacvtcf "$pkgdir/usr/bin/casioemu-luacvtcf"
+  install -Dm755 build/casioemu-rompacker "$pkgdir/usr/bin/casioemu-rompacker"
   install -Dm644 "$startdir/FEATURES.md" "$pkgdir/usr/share/doc/$pkgname/FEATURES.md"
   install -Dm644 "$srcdir/casioemu.desktop" "$pkgdir/usr/share/applications/casioemu.desktop"
   install -Dm644 "$startdir/source/CasioEmuMsvc/icon.ico" "$pkgdir/usr/share/pixmaps/casioemu.ico"
