@@ -1,0 +1,44 @@
+pkgname=casioemu-msvc
+pkgver=0
+pkgrel=1
+pkgdesc='Casio nX-U8/100 and nX-U16/100 emulator and developer toolkit'
+arch=('x86_64')
+url='https://github.com/telecomadm1145/CasioEmuMsvc'
+license=('GPL-3.0-only')
+depends=('glibc' 'gcc-libs' 'curl' 'zlib' 'openssl' 'libsecret' 'libx11'
+         'libxext' 'libxrandr' 'libxcursor' 'libxi' 'libxinerama' 'libxfixes'
+         'libxss' 'libxxf86vm' 'libglvnd' 'alsa-lib' 'libpulse' 'wayland'
+         'libxkbcommon' 'dbus')
+makedepends=('git' 'cmake' 'clang' 'ninja' 'python')
+options=('!debug')
+source=('casioemu' 'casioemu.desktop')
+sha256sums=('SKIP' 'SKIP')
+
+# The workflow fetches the requested upstream revision into $startdir/source.
+pkgver() {
+  cd "$startdir/source"
+  printf '0.r%s.g%s' "$(git show -s --format=%ct)" "$(git rev-parse --short=8 HEAD)"
+}
+
+build() {
+  cmake -S "$startdir/source" -B build -G Ninja \
+    -DCMAKE_C_COMPILER=clang \
+    -DCMAKE_CXX_COMPILER=clang++ \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+    -DBUILD_EXECUTABLE=ON
+  cmake --build build --parallel 2
+}
+
+package() {
+  local appdir="$pkgdir/usr/lib/casioemu-msvc"
+  install -Dm755 build/CasioEmuMsvc/CasioEmuMsvc "$appdir/CasioEmuMsvc"
+  install -m755 build/CasioEmuMsvc/crashpad_handler "$appdir/"
+  cp -r build/CasioEmuMsvc/locales "$appdir/"
+  install -m644 build/CasioEmuMsvc/roms.db "$appdir/"
+  git -C "$startdir/source" rev-parse HEAD > "$appdir/SOURCE_COMMIT"
+  install -Dm755 "$srcdir/casioemu" "$pkgdir/usr/bin/casioemu"
+  install -Dm644 "$srcdir/casioemu.desktop" "$pkgdir/usr/share/applications/casioemu.desktop"
+  install -Dm644 "$startdir/source/CasioEmuMsvc/icon.ico" "$pkgdir/usr/share/pixmaps/casioemu.ico"
+  install -Dm644 "$startdir/source/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

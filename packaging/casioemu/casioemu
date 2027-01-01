@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+# Upstream stores models and settings relative to the working directory.
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/casioemu-msvc"
+mkdir -p "$data_dir"
+cp -ru /usr/lib/casioemu-msvc/locales "$data_dir/"
+cp -u /usr/lib/casioemu-msvc/roms.db "$data_dir/"
+cd "$data_dir"
+exec /usr/lib/casioemu-msvc/CasioEmuMsvc "$@"

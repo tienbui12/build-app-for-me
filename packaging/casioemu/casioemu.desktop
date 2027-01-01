@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CasioEmuMsvc
+Comment=Casio calculator emulator and developer toolkit
+Exec=casioemu
+Icon=/usr/share/pixmaps/casioemu.ico
+Terminal=false
+Categories=Education;Science;
