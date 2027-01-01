@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index a6d2577..18670df 100644
+index a6d2577..48207ab 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -60,10 +60,10 @@ endif()
@@ -17,14 +17,16 @@ index a6d2577..18670df 100644
  add_subdirectory(SDL_image)
  #add_subdirectory(SDL_mixer)
  #add_subdirectory(SDL_ttf)
-@@ -82,6 +82,7 @@ endif()
+@@ -82,7 +82,8 @@ endif()
  
  # Your game and its CMakeLists.txt are in a subfolder named "src"
  add_subdirectory(CasioEmuMsvc)
 +include("${CMAKE_SOURCE_DIR}/linux-features.cmake")
  
- if(WIN32 AND BUILD_EXECUTABLE AND BUILD_MCP_PLUGIN)
+-if(WIN32 AND BUILD_EXECUTABLE AND BUILD_MCP_PLUGIN)
++if((WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)) AND BUILD_EXECUTABLE AND BUILD_MCP_PLUGIN)
      add_subdirectory(McpPlugin)
+ endif()
 diff --git a/CasioEmuMsvc/src/Chipset/Chipset.cpp b/CasioEmuMsvc/src/Chipset/Chipset.cpp
 index 57306ee..63723ca 100644
 --- a/CasioEmuMsvc/src/Chipset/Chipset.cpp
@@ -331,19 +333,319 @@ index 7ea2538..9fb69d9 100644
  				spi->Send(R1_ILLEGAL_CMD);
  				break;
  			}
+diff --git a/CasioEmuMsvc/src/Plugin/PluginMan.cpp b/CasioEmuMsvc/src/Plugin/PluginMan.cpp
+index fb0dfae..a4d3f51 100644
+--- a/CasioEmuMsvc/src/Plugin/PluginMan.cpp
++++ b/CasioEmuMsvc/src/Plugin/PluginMan.cpp
+@@ -92,6 +92,83 @@ void LoadPlugins() {
+         }
+     }
+ }
++#elif defined(__linux__)
++#include <SDL.h>
++#include <dlfcn.h>
++#include <algorithm>
++#include <cstdlib>
++#include <filesystem>
++
++namespace {
++using PluginShutdown = void (*)();
++std::vector<PluginShutdown> linuxPluginShutdowns;
++}
++
++void ShutdownPlugins() {
++    for (auto it = linuxPluginShutdowns.rbegin(); it != linuxPluginShutdowns.rend(); ++it)
++        (*it)();
++    linuxPluginShutdowns.clear();
++    // Libraries stay resident: registered instruction hooks still refer to plugin code.
++}
++
++void LoadPlugins() {
++    static bool loaded = false;
++    if (loaded)
++        return;
++    loaded = true;
++    g_PluginLoadLog += "[INFO] Starting Linux Plugin Loader\n";
++    std::filesystem::path directory;
++    if (const char* configured = std::getenv("CASIOEMU_PLUGINS_DIR"); configured && *configured) {
++        directory = configured;
++    } else {
++        char* base = SDL_GetBasePath();
++        if (!base) {
++            g_PluginLoadLog += "[ERROR] Cannot locate executable directory\n";
++            return;
++        }
++        directory = base;
++        SDL_free(base);
++    }
++    std::error_code error;
++    directory = std::filesystem::absolute(directory, error);
++    if (error) {
++        g_PluginLoadLog += "[ERROR] Invalid plugin directory\n";
++        return;
++    }
++    std::vector<std::filesystem::path> plugins;
++    std::filesystem::directory_iterator entries(directory, error), end;
++    for (; !error && entries != end; entries.increment(error)) {
++        const auto name = entries->path().filename().string();
++        if (name.starts_with("CasioEmuMsvc.Plugin.") && name.ends_with(".so")
++            && entries->is_regular_file(error))
++            plugins.push_back(entries->path());
++    }
++    if (error) {
++        g_PluginLoadLog += "[ERROR] Cannot scan plugin directory: " + error.message() + "\n";
++        return;
++    }
++    std::sort(plugins.begin(), plugins.end());
++    for (const auto& plugin : plugins) {
++        const auto path = plugin.string();
++        void* module = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
++        if (!module) {
++            g_PluginLoadLog += "[ERROR] " + path + ": " + dlerror() + "\n";
++            continue;
++        }
++        const auto load = reinterpret_cast<PluginLoad>(dlsym(module, "fPluginLoad"));
++        if (!load) {
++            g_PluginLoadLog += "[ERROR] Missing fPluginLoad in " + path + "\n";
++            dlclose(module);
++            continue;
++        }
++        load(g_pluginapi);
++        if (auto stop = reinterpret_cast<PluginShutdown>(dlsym(module, "fPluginUnload")))
++            linuxPluginShutdowns.push_back(stop);
++        g_PluginLoadLog += "[SUCCESS] Loaded plugin: " + path + "\n";
++    }
++    // Register after dlopen so servers stop before plugin global destructors.
++    std::atexit(ShutdownPlugins);
++}
+ #else
+ void LoadPlugins() {}
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/CasioEmuMsvc/src/Plugin/PluginMan.h b/CasioEmuMsvc/src/Plugin/PluginMan.h
+index 3ca3c62..842b0c0 100644
+--- a/CasioEmuMsvc/src/Plugin/PluginMan.h
++++ b/CasioEmuMsvc/src/Plugin/PluginMan.h
+@@ -12,4 +12,7 @@ struct PluginInfo {
+ 
+ extern std::string g_PluginLoadLog;
+ extern std::vector<PluginInfo> g_loadedPlugins;
+-void LoadPlugins();
+\ No newline at end of file
++void LoadPlugins();
++#if defined(__linux__) && !defined(__ANDROID__)
++void ShutdownPlugins();
++#endif
+diff --git a/CasioEmuMsvc/src/StartupUi/StartupUi.cpp b/CasioEmuMsvc/src/StartupUi/StartupUi.cpp
+index 4e9e269..a0a1844 100644
+--- a/CasioEmuMsvc/src/StartupUi/StartupUi.cpp
++++ b/CasioEmuMsvc/src/StartupUi/StartupUi.cpp
+@@ -1996,7 +1996,7 @@ StartupSelection sui_loop() {
+ 		SDL_Log("SDL_Init failed in StartupUI: %s", SDL_GetError());
+ 		return {};
+ 	}
+-	if (IMG_Init(IMG_INIT_PNG) != IMG_INIT_PNG) {
++	if ((IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG) != IMG_INIT_PNG) {
+ 		SDL_Log("IMG_Init failed in StartupUI: %s", IMG_GetError());
+ 		SDL_Quit();
+ 		return {};
 diff --git a/CasioEmuMsvc/src/casioemu.cpp b/CasioEmuMsvc/src/casioemu.cpp
-index 540853c..4245f5e 100644
+index 540853c..c0eb1a7 100644
 --- a/CasioEmuMsvc/src/casioemu.cpp
 +++ b/CasioEmuMsvc/src/casioemu.cpp
-@@ -272,7 +272,7 @@ int main(int argc, char* argv[]) {
+@@ -272,8 +272,8 @@ int main(int argc, char* argv[]) {
  	if (SDL_Init(sdlFlags) != 0)
  		PANIC("SDL_Init failed: %s\n", SDL_GetError());
  
 -	int imgFlags = IMG_INIT_PNG;
+-	if (IMG_Init(imgFlags) != imgFlags)
 +	int imgFlags = IMG_INIT_PNG | IMG_INIT_JPG | IMG_INIT_TIF | IMG_INIT_WEBP | IMG_INIT_JXL | IMG_INIT_AVIF;
- 	if (IMG_Init(imgFlags) != imgFlags)
++	if ((IMG_Init(imgFlags) & imgFlags) != imgFlags)
  		PANIC("IMG_Init failed: %s\n", IMG_GetError());
  	if (headless && argv_map["model"].empty()) {
+ 		PANIC("No model path supplied.\n");
+@@ -370,7 +370,7 @@ int main(int argc, char* argv[]) {
+ 	SDL_ShowWindow(emulator.window);
+ 	SDL_RaiseWindow(emulator.window);
+ 
+-#if defined(_WIN32) || defined(__ANDROID__)
++#if defined(_WIN32) || defined(__ANDROID__) || defined(__linux__)
+ 	LoadPlugins();
+ #endif
+ 	while (emulator.Running()) {
+@@ -470,6 +470,9 @@ int main(int argc, char* argv[]) {
+ 					(!window || eventWindowId != SDL_GetWindowID(window))) {
+ 					break;
+ 				}
++#if defined(__linux__) && !defined(__ANDROID__)
++                ShutdownPlugins();
++#endif
+ 				emulator.Shutdown();
+ 				std::exit(0);
+ 				break;
+@@ -510,6 +513,9 @@ int main(int argc, char* argv[]) {
+ 			break;
+ 		}
+ 	}
++#if defined(__linux__) && !defined(__ANDROID__)
++    ShutdownPlugins();
++#endif
+ 	running = false;
+ 	if (t3.joinable()) {
+ 		t3.join();
+diff --git a/McpPlugin/CMakeLists.txt b/McpPlugin/CMakeLists.txt
+index 879c78b..59ea0af 100644
+--- a/McpPlugin/CMakeLists.txt
++++ b/McpPlugin/CMakeLists.txt
+@@ -20,7 +20,9 @@ target_compile_definitions(CasioEmuMsvcMcpPlugin PRIVATE
+     _CRT_SECURE_NO_WARNINGS
+ )
+ 
+-target_compile_options(CasioEmuMsvcMcpPlugin PRIVATE /utf-8 /bigobj)
++if(MSVC)
++    target_compile_options(CasioEmuMsvcMcpPlugin PRIVATE /utf-8 /bigobj)
++endif()
+ 
+ target_include_directories(CasioEmuMsvcMcpPlugin PRIVATE
+     ${CMAKE_CURRENT_SOURCE_DIR}
+@@ -29,7 +31,15 @@ target_include_directories(CasioEmuMsvcMcpPlugin PRIVATE
+     ${CMAKE_SOURCE_DIR}/CasioEmuMsvc/src/Plugin
+ )
+ 
+-target_link_libraries(CasioEmuMsvcMcpPlugin PRIVATE ws2_32)
++if(WIN32)
++    target_link_libraries(CasioEmuMsvcMcpPlugin PRIVATE ws2_32)
++else()
++    find_package(Threads REQUIRED)
++    target_link_libraries(CasioEmuMsvcMcpPlugin PRIVATE Threads::Threads)
++    target_link_options(CasioEmuMsvcMcpPlugin PRIVATE -Wl,-z,defs)
++    set_target_properties(CasioEmuMsvcMcpPlugin PROPERTIES
++        CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
++endif()
+ 
+ add_dependencies(CasioEmuMsvcMcpPlugin CasioEmuMsvc)
+ 
+diff --git a/McpPlugin/dllmain.cpp b/McpPlugin/dllmain.cpp
+index 84f3c53..2d8dd14 100644
+--- a/McpPlugin/dllmain.cpp
++++ b/McpPlugin/dllmain.cpp
+@@ -1,8 +1,13 @@
+-#include "pch.h"
+-
++#ifdef _WIN32
+ #define WIN32_LEAN_AND_MEAN
+ #include <winsock2.h>
+ #pragma comment(lib, "ws2_32.lib")
++#define MCP_EXPORT __declspec(dllexport)
++#else
++#define MCP_EXPORT __attribute__((visibility("default")))
++#endif
++
++#include "pch.h"
+ 
+ #include "PluginApi.h"
+ #include "json.hpp"
+@@ -43,6 +48,11 @@ Hooks* g_hooks = nullptr;
+ 
+ std::atomic_bool g_running{true};
+ 
++#if defined(__linux__) && !defined(__ANDROID__)
++std::unique_ptr<httplib::Server> g_server;
++std::thread g_serverThread;
++#endif
++
+ struct EventQueue {
+     std::mutex Mutex;
+     std::condition_variable Cv;
+@@ -1377,6 +1387,28 @@ void ConfigureServer(httplib::Server& server) {
+     });
+ }
+ 
++#if defined(__linux__) && !defined(__ANDROID__)
++void StopServer() {
++    if (!g_server)
++        return;
++    g_running.store(false);
++    {
++        std::lock_guard lock(g_sessionsMutex);
++        for (auto& [id, queue] : g_httpSessions) {
++            std::lock_guard queueLock(queue->Mutex);
++            queue->Cv.notify_all();
++        }
++        for (auto& [id, queue] : g_legacySessions) {
++            std::lock_guard queueLock(queue->Mutex);
++            queue->Cv.notify_all();
++        }
++    }
++    g_server->stop();
++    if (g_serverThread.joinable())
++        g_serverThread.join();
++    g_server.reset();
++}
++#else
+ void ServerLoop() {
+     httplib::Server server;
+     ConfigureServer(server);
+@@ -1392,10 +1424,11 @@ void ServerLoop() {
+         });
+     }
+ }
++#endif
+ 
+ } // namespace
+ 
+-extern "C" __declspec(dllexport) void fPluginLoad(PluginApi* api) {
++extern "C" MCP_EXPORT void fPluginLoad(PluginApi* api) {
+     if (!api)
+         return;
+ 
+@@ -1435,11 +1468,29 @@ extern "C" __declspec(dllexport) void fPluginLoad(PluginApi* api) {
+         });
+     }
+ 
++#if defined(__linux__) && !defined(__ANDROID__)
++    g_server = std::make_unique<httplib::Server>();
++    ConfigureServer(*g_server);
++    if (!g_server->bind_to_port("127.0.0.1", 3001)) {
++        std::cerr << "[MCP] Failed to listen on 127.0.0.1:3001\n";
++        g_server.reset();
++        return;
++    }
++    g_serverThread = std::thread([] { g_server->listen_after_bind(); });
++    g_server->wait_until_ready();
++#else
+     std::thread(ServerLoop).detach();
++#endif
+ }
+ 
++#ifdef _WIN32
+ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID) {
+     if (reason == DLL_PROCESS_DETACH)
+         g_running.store(false);
+     return TRUE;
+ }
++#elif defined(__linux__) && !defined(__ANDROID__)
++extern "C" MCP_EXPORT void fPluginUnload() {
++    StopServer();
++}
++#endif
+diff --git a/McpPlugin/framework.h b/McpPlugin/framework.h
+index d28a05e..1e75824 100644
+--- a/McpPlugin/framework.h
++++ b/McpPlugin/framework.h
+@@ -1,8 +1,11 @@
+ ﻿#pragma once
+ 
++#ifdef _WIN32
+ #define WIN32_LEAN_AND_MEAN             // 从 Windows 头文件中排除极少使用的内容
+ // Windows 头文件
+ #include <windows.h>
++#endif
++#include <typeinfo>
+ #include "PluginApi.h"
+ #undef max
+ #undef min
 diff --git a/lua_config_convert/CMakeLists.txt b/lua_config_convert/CMakeLists.txt
 index 672db08..19572c9 100644
 --- a/lua_config_convert/CMakeLists.txt

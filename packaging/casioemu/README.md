@@ -8,6 +8,9 @@ ghi trong `SOURCE_COMMIT.txt`. Các submodule giữ nguyên commit upstream.
 Bản mở rộng tính năng áp dụng `linux-features.patch` trước khi build. Xem
 `FEATURES.md` để biết tính năng được bật và các phần cần port/khóa dịch vụ.
 Menu Tools/Diagnostics nằm trong debugger sau khi mở model.
+MCP debugger đã được port và bật trên Linux. Sau khi mở model, kết nối client
+Streamable HTTP tới http://127.0.0.1:3001/mcp; kiểm tra bằng
+curl http://127.0.0.1:3001/health. Xem FEATURES.md để lấy cấu hình JSON.
 
 Giải nén artifact, mở terminal tại thư mục vừa giải nén và cài bằng:
 
@@ -21,7 +24,9 @@ models và cài đặt nằm trong `${XDG_DATA_HOME:-$HOME/.local/share}/casioem
 Gói không kèm ROM máy tính; thêm ROM/model của bạn trong giao diện ứng dụng.
 
 Build được kiểm tra bằng cách cài gói, kiểm tra thư viện với `ldd` và chạy
-giao diện 20 giây dưới Xvfb. Đây là kiểm tra khởi động; chưa kiểm thử mô phỏng
+giao diện 20 giây dưới Xvfb, sau đó gọi các tool MCP trên model tổng hợp đang
+pause, gồm đọc/ghi thanh ghi, bộ nhớ, breakpoints, snapshots và single step.
+Chưa kiểm thử mô phỏng
 với ROM hay GPU/Wayland trên máy thực. Log được đính kèm artifact.
 
 Để build lại, vào Actions, chọn workflow trên, bấm Run workflow và nhập

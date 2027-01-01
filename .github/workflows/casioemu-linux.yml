@@ -49,6 +49,7 @@ jobs:
             libavif libwebp libjxl libtiff libpng libjpeg-turbo ffmpeg zenity \
             xdg-utils ttf-dejavu imagemagick libheif pkgconf
           useradd --create-home builder
+          install -d -o builder -g builder /home/builder/.config
 
       - name: Checkout build recipes
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -93,6 +94,8 @@ jobs:
           # Cache contents are public build options; no service credentials are used.
           cp "$build/CMakeCache.txt" output/CMakeCache.txt
           cp "$build/compile_commands.json" output/compile_commands.json
+          cp "$build/mcp-lifecycle.log" output/mcp-lifecycle.log
+          grep -q '^BUILD_MCP_PLUGIN:BOOL=ON$' "$build/CMakeCache.txt"
           grep -q CASIOEMU_ENABLE_KEYBOARD_KI_WRITE "$build/compile_commands.json"
           grep -q 'CASIOEMU_HAS_LIBSECRET=1' "$build/compile_commands.json"
           for format in AVIF BMP GIF JPG JXL LBM PCX PNG PNM QOI SVG TGA TIF WEBP XCF XPM XV JPG_SAVE PNG_SAVE; do
@@ -112,7 +115,7 @@ jobs:
           cp /home/builder/package/casioemu-msvc-*.pkg.tar.zst output/
           pacman -U --noconfirm output/*.pkg.tar.zst
           pacman -Qkk casioemu-msvc
-          for binary in /usr/lib/casioemu-msvc/CasioEmuMsvc /usr/lib/casioemu-msvc/crashpad_handler /usr/bin/casioemu-luacvtcf /usr/bin/casioemu-rompacker; do
+          for binary in /usr/lib/casioemu-msvc/CasioEmuMsvc /usr/lib/casioemu-msvc/crashpad_handler /usr/lib/casioemu-msvc/CasioEmuMsvc.Plugin.McpPlugin.so /usr/bin/casioemu-luacvtcf /usr/bin/casioemu-rompacker; do
             test -x "$binary"
             ldd "$binary" | tee -a output/ldd.txt
           done
@@ -125,14 +128,14 @@ jobs:
           set +e
           runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
             XDG_DATA_HOME=/home/builder/smoke-startup \
-            timeout 20s xvfb-run -a casioemu > output/smoke-test.log 2>&1
+            timeout --kill-after=5s 20s xvfb-run -a casioemu > output/smoke-test.log 2>&1
           status=$?
           set -e
           cat output/smoke-test.log
           # A GUI that stays open is expected to be stopped by timeout.
           test "$status" -eq 124
 
-      - name: Smoke test debugger and SPI integration with a blank paused model
+      - name: Test MCP debugger and SPI integration with a blank paused model
         run: |
           fixture=/home/builder/debugger-fixture
           data=/home/builder/smoke-debugger/casioemu-msvc
@@ -149,12 +152,14 @@ jobs:
           set +e
           runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 SDL_AUDIODRIVER=dummy \
             XDG_DATA_HOME=/home/builder/smoke-debugger \
-            timeout 20s xvfb-run -a stdbuf -oL casioemu "model=$fixture" paused=1 \
-            > output/debugger-smoke.log 2>&1
+            PYTHONUNBUFFERED=1 \
+            xvfb-run -a python "$GITHUB_WORKSPACE/packaging/casioemu/test-mcp.py" "$fixture" \
+              --log /home/builder/debugger-smoke.log | tee output/mcp-test.log
           status=$?
           set -e
+          cp /home/builder/debugger-smoke.log output/debugger-smoke.log
           cat output/debugger-smoke.log
-          test "$status" -eq 124
+          test "$status" -eq 0
           grep -q 'Loaded sdcard.img' output/debugger-smoke.log
 
       - name: Save package and verification logs
@@ -177,3 +182,4 @@ jobs:
             /home/builder/package/src/build/CMakeFiles/CMakeConfigureLog.yaml
             /home/builder/package/*.log
             /home/builder/package/src/build/Testing/Temporary/LastTest.log
+            /home/builder/package/src/build/mcp-lifecycle.log

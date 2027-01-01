@@ -1,6 +1,6 @@
 pkgname=casioemu-msvc
-pkgver=0
-pkgrel=2
+pkgver=0.r1797466089.g5531a6e2
+pkgrel=3
 pkgdesc='Casio nX-U8/100 and nX-U16/100 emulator and developer toolkit'
 arch=('x86_64')
 url='https://github.com/telecomadm1145/CasioEmuMsvc'
@@ -20,6 +20,7 @@ prepare() {
   git apply --check "$startdir/linux-features.patch"
   git apply "$startdir/linux-features.patch"
   cp "$startdir/linux-features.cmake" "$startdir/linux-feature-check.cpp" .
+  cp "$startdir/linux-mcp-host.cpp" "$startdir/test-mcp.py" .
 }
 
 # The workflow fetches the requested upstream revision into $startdir/source.
@@ -35,6 +36,7 @@ build() {
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DBUILD_EXECUTABLE=ON \
+    -DBUILD_MCP_PLUGIN=ON \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCASIOEMU_SINGLE_WINDOW="${CASIOEMU_SINGLE_WINDOW:-OFF}" \
     -DSDL2IMAGE_VENDORED=OFF \
@@ -55,6 +57,7 @@ package() {
   local appdir="$pkgdir/usr/lib/casioemu-msvc"
   install -Dm755 build/CasioEmuMsvc/CasioEmuMsvc "$appdir/CasioEmuMsvc"
   install -m755 build/CasioEmuMsvc/crashpad_handler "$appdir/"
+  install -m755 build/McpPlugin/CasioEmuMsvc.Plugin.McpPlugin.so "$appdir/"
   cp -r build/CasioEmuMsvc/locales "$appdir/"
   install -m644 build/CasioEmuMsvc/roms.db "$appdir/"
   git -C "$startdir/source" rev-parse HEAD > "$appdir/SOURCE_COMMIT"

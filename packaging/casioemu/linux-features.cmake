@@ -4,6 +4,10 @@ if(NOT UNIX OR APPLE OR ANDROID OR CASIOEMU_WEB)
 endif()
 option(CASIOEMU_SINGLE_WINDOW "Embed debugger in the calculator window" OFF)
 target_compile_definitions(CasioEmuMsvc PRIVATE CASIOEMU_ENABLE_KEYBOARD_KI_WRITE)
+target_link_libraries(CasioEmuMsvc PRIVATE ${CMAKE_DL_LIBS})
+if(NOT BUILD_MCP_PLUGIN)
+    message(FATAL_ERROR "Full Linux profile requires the MCP debugger plugin")
+endif()
 if(CASIOEMU_SINGLE_WINDOW)
     target_compile_definitions(CasioEmuMsvc PRIVATE SINGLE_WINDOW)
 endif()
@@ -34,3 +38,16 @@ target_link_libraries(casioemu-feature-check PRIVATE SDL2::SDL2 SDL2_image::SDL2
 target_include_directories(casioemu-feature-check PRIVATE CasioEmuMsvc/src CasioEmuMsvc/src/Peripheral)
 target_compile_features(casioemu-feature-check PRIVATE cxx_std_20)
 add_test(NAME linux-feature-check COMMAND casioemu-feature-check)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(casioemu-mcp-test-host linux-mcp-host.cpp CasioEmuMsvc/src/Plugin/PluginMan.cpp)
+target_compile_definitions(casioemu-mcp-test-host PRIVATE CASIOEMU_PLUGIN_API CASIOEMU_HEADLESS_PLUGIN)
+target_include_directories(casioemu-mcp-test-host PRIVATE CasioEmuMsvc/src CasioEmuMsvc/src/Plugin)
+target_compile_features(casioemu-mcp-test-host PRIVATE cxx_std_20)
+target_link_libraries(casioemu-mcp-test-host PRIVATE SDL2::SDL2 ${CMAKE_DL_LIBS})
+add_dependencies(casioemu-mcp-test-host CasioEmuMsvcMcpPlugin)
+add_test(NAME linux-mcp-lifecycle
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/test-mcp.py
+        --lifecycle-host $<TARGET_FILE:casioemu-mcp-test-host>
+        --plugin-dir $<TARGET_FILE_DIR:CasioEmuMsvcMcpPlugin>
+        --log ${CMAKE_BINARY_DIR}/mcp-lifecycle.log)
+set_tests_properties(linux-mcp-lifecycle PROPERTIES TIMEOUT 60)
