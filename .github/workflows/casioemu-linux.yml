@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Install Arch build and runtime dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel ca-certificates git cmake clang ninja \
+          pacman -Syu --noconfirm --needed base-devel ca-certificates git cmake clang ninja libgcc 'libstdc++' \
             python curl zlib openssl libx11 libxext libxrandr libxcursor libxi \
             libxinerama libxfixes libxss libxxf86vm libglvnd alsa-lib libpulse \
             wayland libxkbcommon libsecret dbus xorg-server-xvfb xorg-xauth mesa

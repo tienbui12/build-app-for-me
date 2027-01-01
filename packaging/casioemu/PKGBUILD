@@ -5,7 +5,7 @@ pkgdesc='Casio nX-U8/100 and nX-U16/100 emulator and developer toolkit'
 arch=('x86_64')
 url='https://github.com/telecomadm1145/CasioEmuMsvc'
 license=('GPL-3.0-only')
-depends=('glibc' 'gcc-libs' 'curl' 'zlib' 'openssl' 'libsecret' 'libx11'
+depends=('glibc' 'libgcc' 'libstdc++' 'curl' 'zlib' 'openssl' 'libsecret' 'libx11'
          'libxext' 'libxrandr' 'libxcursor' 'libxi' 'libxinerama' 'libxfixes'
          'libxss' 'libxxf86vm' 'libglvnd' 'alsa-lib' 'libpulse' 'wayland'
          'libxkbcommon' 'dbus')
