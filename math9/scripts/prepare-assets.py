@@ -21,12 +21,12 @@ audio=public/'audio'; audio.mkdir(parents=True,exist_ok=True)
 segments=[
 (6,'Ba lỗi Toán lớp chín rất dễ mất điểm. Cùng sửa từ bản chất nhé!'),
 (9.5,'Lỗi một: lấy căn của bình phương rồi bỏ luôn dấu giá trị tuyệt đối. Đúng phải là giá trị tuyệt đối của toàn bộ biểu thức bên trong.'),
-(9.5,'Ví dụ, hai trừ năm bằng âm ba. Căn của âm ba bình phương bằng giá trị tuyệt đối của âm ba, tức là ba. Căn bậc hai luôn không âm.'),
+(9.5,'Hai trừ năm bằng âm ba. Căn của âm ba bình phương bằng giá trị tuyệt đối của âm ba, tức là ba. Vì căn bậc hai luôn không âm.'),
 (10,'Lỗi hai: đổi chiều dấu khi chuyển vế. Chuyển vế chỉ đổi dấu hạng tử, vẫn giữ chiều bất phương trình. Quy tắc này đúng với cả bốn dấu.'),
-(12,'Chỉ khi nhân hoặc chia hai vế với số âm, ta mới đảo chiều dấu. Âm hai x cộng ba lớn hơn hoặc bằng bảy, suy ra âm hai x lớn hơn hoặc bằng bốn. Chia cho âm hai: x nhỏ hơn hoặc bằng âm hai.'),
-(11,'Lỗi ba: trộn Delta phẩy với Delta thường. Đặt b phẩy bằng b chia hai. Dùng Delta phẩy thì tử có âm b phẩy, mẫu là a. Đừng dùng mẫu hai a.'),
-(11,'Với x bình phương trừ sáu x cộng tám bằng không: b phẩy bằng âm ba, Delta phẩy bằng một. Thế đúng công thức: x bằng ba cộng trừ một, chia một. Hai nghiệm là bốn và hai.'),
-(6,'Nhớ ba điều: căn thức có giá trị tuyệt đối; chia số âm đảo chiều; Delta phẩy đi đúng công thức.')]
+(12,'Nhân hoặc chia hai vế với số âm mới đảo chiều dấu. Trừ ba hai vế, rồi chia cho âm hai: x nhỏ hơn hoặc bằng âm hai. Nhớ giữ phần bằng.'),
+(11,'Lỗi ba: trộn Delta phẩy với Delta thường. Đặt b phẩy bằng nửa b. Dùng Delta phẩy thì tử có âm b phẩy, mẫu chỉ là a.'),
+(11,'Với phương trình này, b phẩy bằng âm ba, Delta phẩy bằng một. Thế vào công thức: x bằng ba cộng trừ một, chia một. Hai nghiệm là bốn và hai.'),
+(6,'Căn: trị tuyệt đối. Chia số âm: đảo chiều. Delta phẩy: đúng công thức.')]
 async def synth(i,text):
     import edge_tts
     await asyncio.wait_for(edge_tts.Communicate(text,'vi-VN-HoaiMyNeural',rate='+8%').save(str(audio/f'{i}-raw.mp3')),timeout=30)
