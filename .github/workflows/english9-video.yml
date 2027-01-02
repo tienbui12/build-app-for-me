@@ -1,0 +1,125 @@
+name: English9 Video - Preview and Render
+run-name: English9 - ${{ github.ref_name }}
+on:
+  push:
+    branches: [ags-builds]
+    tags: [english9-render-*]
+    paths: [english9/**, .github/workflows/english9-video.yml]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview first. Render after screenshot inspection.
+        type: choice
+        options: [preview, render]
+        default: preview
+      preview_run_id:
+        description: Successful reviewed preview run for this exact source SHA
+        type: string
+        required: false
+env:
+  MODE: ${{ inputs.mode || (startsWith(github.ref, 'refs/tags/english9-render-') && 'render' || 'preview') }}
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: english9-video
+  cancel-in-progress: false
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: english9
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install rendering tools on the GitHub runner only
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fontconfig python3-venv libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
+      - name: Fetch pinned Vietnamese fonts (TTS disabled)
+        if: env.MODE == 'preview'
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          python3 -m venv /tmp/english9-tools
+          /tmp/english9-tools/bin/pip install fonttools==4.61.1
+          /tmp/english9-tools/bin/python scripts/prepare-assets.py
+      - name: Fetch the visually reviewed preview assets and dependency lock
+        if: env.MODE == 'render'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN: ${{ inputs.preview_run_id }}
+        run: |
+          if [ -z "$PREVIEW_RUN" ]; then PREVIEW_RUN="${GITHUB_REF_NAME#english9-render-}"; fi
+          test -n "$PREVIEW_RUN"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN" > /tmp/english9-preview-run.json
+          python3 - <<'PY'
+          import json,os
+          run=json.load(open('/tmp/english9-preview-run.json'))
+          assert run['conclusion']=='success', 'Preview must succeed first'
+          assert run['head_sha']==os.environ['GITHUB_SHA'], 'Source changed; review new screenshots first'
+          assert run['path']=='.github/workflows/english9-video.yml', 'Use the English9 preview workflow'
+          PY
+          gh run download "$PREVIEW_RUN" --repo "$GITHUB_REPOSITORY" --name "english9-reviewed-assets-$PREVIEW_RUN" --dir .
+          python3 - <<'PY'
+          import json,os
+          assert json.load(open('preview-manifest.json'))['sha']==os.environ['GITHUB_SHA']
+          PY
+      - name: Install exact dependencies on the runner
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run check
+      - name: Generate preview screenshots or final video
+        env:
+          RENDER_MODE: ${{ env.MODE }}
+        run: node scripts/render.mjs
+      - name: Package reusable assets and lock
+        if: env.MODE == 'preview'
+        run: |
+          mkdir -p output/reviewed-assets/public
+          cp -r public/fonts output/reviewed-assets/public/
+          cp package-lock.json output/reviewed-assets/
+          cp output/preview-manifest.json output/reviewed-assets/
+      - name: Review generated images or actual MP4 metadata and decode
+        env:
+          RENDER_MODE: ${{ env.MODE }}
+        run: python3 scripts/review-output.py
+      - name: Upload preview images
+        if: success() && env.MODE == 'preview'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: english9-preview-${{ github.run_id }}
+          path: |
+            english9/output/previews/
+            english9/output/contact-sheet-*.jpg
+            english9/output/opening.mp4
+            english9/output/red-to-green.mp4
+            english9/output/meaning-transition.mp4
+            english9/output/preview-manifest.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload exact fonts and lock (no speech)
+        if: success() && env.MODE == 'preview'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: english9-reviewed-assets-${{ github.run_id }}
+          path: english9/output/reviewed-assets/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload video and verification frames
+        if: success() && env.MODE == 'render'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: english9-video-${{ github.run_id }}
+          path: |
+            english9/output/english-9-unit-6-verb-patterns-240s.mp4
+            english9/output/video-review/
+            english9/output/video-contact-sheet-*.jpg
+            english9/output/metadata.json
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

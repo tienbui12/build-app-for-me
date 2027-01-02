@@ -1,0 +1,18 @@
+import React,{useEffect,useState} from 'react';
+import {AbsoluteFill,Composition,Sequence,delayRender,continueRender,cancelRender,staticFile} from 'remotion';
+import {loadFont} from '@remotion/fonts';
+import {Background,Footer,Gate,C} from './design';
+import timeline from './timeline.json';
+import {Opening,MapScene} from './scenes/Opening';
+import {ToV} from './scenes/ToV';
+import {Ving} from './scenes/Ving';
+import {Both} from './scenes/Both';
+import {ObjectScene} from './scenes/Object';
+import {ExampleScene} from './scenes/Examples';
+import {Adjective} from './scenes/Adjective';
+import {Bare} from './scenes/Bare';
+import {Recap} from './scenes/Recap';
+import './style.css';
+const scenes:Record<string,React.ReactNode>={intro:<Opening/>,map:<MapScene/>,tov:<ToV/>,example1:<ExampleScene index={0}/>,ving:<Ving/>,example2:<ExampleScene index={1}/>,both:<Both/>,object:<ObjectScene/>,example3:<ExampleScene index={2}/>,adjective:<Adjective/>,bare:<Bare/>,recap:<Recap/>};
+const EnglishVideo=()=>{const [handle]=useState(()=>delayRender('Wait for all bundled Vietnamese and Latin fonts'));useEffect(()=>{let alive=true;(async()=>{await loadFont({family:'Alfa Slab One',url:staticFile('fonts/AlfaSlabOne-Regular.ttf'),weight:'400'});await loadFont({family:'Momo Trust Display',url:staticFile('fonts/MomoTrustDisplay-Regular.ttf'),weight:'400'});for(const weight of ['400','500','600','700'])await loadFont({family:'Prompt',url:staticFile('fonts/Prompt-'+weight+'.ttf'),weight});await document.fonts.ready;if(alive)continueRender(handle)})().catch(cancelRender);return()=>{alive=false}},[handle]);return <AbsoluteFill style={{fontFamily:'Prompt',color:C.ink,overflow:'hidden'}}><Background/>{timeline.segments.map(seg=><Sequence key={seg.id} from={seg.start*30} durationInFrames={(seg.end-seg.start)*30} name={seg.label}><Gate duration={(seg.end-seg.start)*30}>{scenes[seg.id]}</Gate></Sequence>)}<Footer/></AbsoluteFill>};
+export const Root=()=> <Composition id='English9Verbs' component={EnglishVideo} width={1920} height={1080} fps={30} durationInFrames={7200}/>;

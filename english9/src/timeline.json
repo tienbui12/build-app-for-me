@@ -1,0 +1,18 @@
+{
+  "duration": 240,
+  "fps": 30,
+  "segments": [
+    {"id":"intro","start":0,"end":10,"label":"Mở đầu","previews":[2,6,9]},
+    {"id":"map","start":10,"end":24,"label":"Bản đồ 6 nhóm","previews":[12,16,22]},
+    {"id":"tov","start":24,"end":46,"label":"01 · to-V","previews":[26,31,36,42,45]},
+    {"id":"example1","start":46,"end":68,"label":"Ví dụ 1 · plan","previews":[48,52,56,61,66]},
+    {"id":"ving","start":68,"end":90,"label":"02 · V-ing","previews":[70,75,80,86,89]},
+    {"id":"example2","start":90,"end":112,"label":"Ví dụ 2 · enjoy","previews":[92,96,100,105,110]},
+    {"id":"both","start":112,"end":146,"label":"03 · Cả hai dạng","previews":[114,120,124,129,133,138,142,145]},
+    {"id":"object","start":146,"end":164,"label":"04 · Có tân ngữ","previews":[148,153,158,162]},
+    {"id":"example3","start":164,"end":188,"label":"Ví dụ 3 · remind","previews":[166,170,175,181,186]},
+    {"id":"adjective","start":188,"end":204,"label":"05 · Tính từ + to-V","previews":[190,194,199,202]},
+    {"id":"bare","start":204,"end":224,"label":"06 · V nguyên mẫu","previews":[206,211,216,220,223]},
+    {"id":"recap","start":224,"end":240,"label":"Tự kiểm tra & ghi nhớ","previews":[226,230,234,238,239.9]}
+  ]
+}
