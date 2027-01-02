@@ -64,7 +64,11 @@ jobs:
           assert run['head_sha']==os.environ['GITHUB_SHA'], 'Source changed; review new screenshots first'
           assert run['path']=='.github/workflows/english9-video.yml', 'Use the English9 preview workflow'
           PY
-          gh run download "$PREVIEW_RUN" --repo "$GITHUB_REPOSITORY" --name "english9-reviewed-assets-$PREVIEW_RUN" --dir .
+          mkdir -p /tmp/english9-reviewed
+          gh run download "$PREVIEW_RUN" --repo "$GITHUB_REPOSITORY" --name "english9-reviewed-assets-$PREVIEW_RUN" --dir /tmp/english9-reviewed
+          cmp package-lock.json /tmp/english9-reviewed/package-lock.json
+          cp -r /tmp/english9-reviewed/public .
+          cp /tmp/english9-reviewed/preview-manifest.json .
           python3 - <<'PY'
           import json,os
           assert json.load(open('preview-manifest.json'))['sha']==os.environ['GITHUB_SHA']
