@@ -1,0 +1,137 @@
+name: Math9 Video - Preview and Render
+run-name: Math9 - ${{ github.ref_name }}
+on:
+  push:
+    branches: [ags-builds]
+    tags: [math9-render-*]
+    paths: [math9/**, .github/workflows/math9-video.yml]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview first. Render after screenshot inspection.
+        type: choice
+        options: [preview, render]
+        default: preview
+      preview_run_id:
+        description: Successful reviewed preview run for this exact source SHA
+        type: string
+        required: false
+env:
+  MODE: ${{ inputs.mode || (startsWith(github.ref, 'refs/tags/math9-render-') && 'render' || 'preview') }}
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: math9-video
+  cancel-in-progress: false
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: math9
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install rendering tools on the GitHub runner only
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fontconfig python3-venv libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
+      - name: Prepare lock, Vietnamese fonts, and narration
+        if: env.MODE == 'preview'
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          python3 -m venv /tmp/math9-tools
+          /tmp/math9-tools/bin/pip install edge-tts==7.2.7 gTTS==2.5.4 fonttools==4.61.1
+          /tmp/math9-tools/bin/python scripts/prepare-assets.py
+      - name: Fetch the visually reviewed preview assets and dependency lock
+        if: env.MODE == 'render'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN: ${{ inputs.preview_run_id }}
+        run: |
+          if [ -z "$PREVIEW_RUN" ]; then PREVIEW_RUN="${GITHUB_REF_NAME#math9-render-}"; fi
+          test -n "$PREVIEW_RUN"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN" > /tmp/math9-preview-run.json
+          python3 - <<'PY'
+          import json,os
+          run=json.load(open('/tmp/math9-preview-run.json'))
+          assert run['conclusion']=='success', 'Preview must succeed first'
+          assert run['head_sha']==os.environ['GITHUB_SHA'], 'Source changed; review new screenshots first'
+          assert run['path']=='.github/workflows/math9-video.yml', 'Use the Math9 preview workflow'
+          PY
+          gh run download "$PREVIEW_RUN" --repo "$GITHUB_REPOSITORY" --name "math9-reviewed-assets-$PREVIEW_RUN" --dir .
+          python3 - <<'PY'
+          import json,os
+          assert json.load(open('preview-manifest.json'))['sha']==os.environ['GITHUB_SHA']
+          PY
+      - name: Install exact dependencies on the runner
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run check
+      - name: Generate preview screenshots or final video
+        env:
+          RENDER_MODE: ${{ env.MODE }}
+        run: node scripts/render.mjs
+      - name: Package reusable assets and lock
+        if: env.MODE == 'preview'
+        run: |
+          mkdir -p output/reviewed-assets/public
+          cp -r public/fonts public/audio output/reviewed-assets/public/
+          cp package-lock.json output/reviewed-assets/
+          cp output/preview-manifest.json output/reviewed-assets/
+          ffmpeg -y -v error -pattern_type glob -i 'output/previews/*.png' -vf 'scale=480:270,tile=4x6:padding=12:margin=12:color=0xC76848' -frames:v 1 output/contact-sheet.jpg
+      - name: Extract screenshots from the actual rendered MP4
+        if: env.MODE == 'render'
+        run: |
+          mkdir -p output/video-review
+          for time in 2 5 7 11 14 18 23 26 30 33 37 40 44 48 52 55 59 63 67 71 74; do
+            ffmpeg -y -v error -ss "$time" -i output/toan-9-3-loi-sai-75s.mp4 -frames:v 1 "output/video-review/second-$(printf '%02d' "$time").png"
+          done
+          ffmpeg -y -v error -pattern_type glob -i 'output/video-review/*.png' -vf 'scale=480:270,tile=4x6:padding=12:margin=12:color=0xC76848' -frames:v 1 output/video-contact-sheet.jpg
+          ffprobe -v error -show_format -show_streams -of json output/toan-9-3-loi-sai-75s.mp4 > output/metadata.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('output/metadata.json'))
+          video=next(s for s in data['streams'] if s['codec_type']=='video')
+          assert video['width']==1920 and video['height']==1080
+          assert abs(float(data['format']['duration'])-75)<.1
+          assert any(s['codec_type']=='audio' for s in data['streams'])
+          PY
+      - name: Upload preview images
+        if: success() && env.MODE == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: math9-preview-${{ github.run_id }}
+          path: |
+            math9/output/previews/
+            math9/output/contact-sheet.jpg
+            math9/output/preview-manifest.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload exact fonts, speech, and lock
+        if: success() && env.MODE == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: math9-reviewed-assets-${{ github.run_id }}
+          path: math9/output/reviewed-assets/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Upload video and verification frames
+        if: success() && env.MODE == 'render'
+        uses: actions/upload-artifact@v4
+        with:
+          name: math9-video-${{ github.run_id }}
+          path: |
+            math9/output/toan-9-3-loi-sai-75s.mp4
+            math9/output/video-review/
+            math9/output/video-contact-sheet.jpg
+            math9/output/metadata.json
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
