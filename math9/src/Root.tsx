@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {AbsoluteFill, Audio, Composition, Sequence, cancelRender, continueRender, delayRender, staticFile} from 'remotion';
+import {AbsoluteFill, Composition, Sequence, cancelRender, continueRender, delayRender, staticFile} from 'remotion';
 import {loadFont} from '@remotion/fonts';
 import {Intro, Outro} from './scenes/Bookends';
 import {AbsoluteValue} from './scenes/AbsoluteValue';
@@ -21,10 +21,9 @@ const MathVideo: React.FC = () => {
     <Sequence from={0} durationInFrames={180} name="Opening"><SceneGate duration={180}><Intro/></SceneGate></Sequence>
     <Sequence from={180} durationInFrames={570} name="01 Absolute value"><SceneGate duration={570}><AbsoluteValue/></SceneGate></Sequence>
     <Sequence from={750} durationInFrames={660} name="02 Inequalities"><SceneGate duration={660}><Inequalities/></SceneGate></Sequence>
-    <Sequence from={1410} durationInFrames={660} name="03 Discriminants"><SceneGate duration={660}><Discriminant/></SceneGate></Sequence>
-    <Sequence from={2070} durationInFrames={180} name="Three things to remember"><SceneGate duration={180} last><Outro/></SceneGate></Sequence>
+    <Sequence from={1410} durationInFrames={810} name="03 Discriminants"><SceneGate duration={810}><Discriminant/></SceneGate></Sequence>
+    <Sequence from={2220} durationInFrames={180} name="Three things to remember"><SceneGate duration={180} last><Outro/></SceneGate></Sequence>
     <Footer/>
-    {[0,180,465,750,1050,1410,1740,2070].map((start,i)=><Sequence key={start} from={start} name={`Narration ${i+1}`}><Audio src={staticFile(`audio/${i}.mp3`)} volume={0.95}/></Sequence>)}
   </AbsoluteFill>;
 };
-export const Root: React.FC = () => <Composition id="Math9" component={MathVideo} width={1920} height={1080} fps={30} durationInFrames={2250}/>;
+export const Root: React.FC = () => <Composition id="Math9" component={MathVideo} width={1920} height={1080} fps={30} durationInFrames={2400}/>;

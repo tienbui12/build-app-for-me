@@ -40,14 +40,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fontconfig python3-venv libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64
-      - name: Prepare lock, Vietnamese fonts, and narration
+      - name: Prepare lock and Vietnamese fonts (TTS disabled)
         if: env.MODE == 'preview'
         env:
           PUPPETEER_SKIP_DOWNLOAD: 'true'
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           python3 -m venv /tmp/math9-tools
-          /tmp/math9-tools/bin/pip install edge-tts==7.2.7 gTTS==2.5.4 fonttools==4.61.1
+          /tmp/math9-tools/bin/pip install fonttools==4.61.1
           /tmp/math9-tools/bin/python scripts/prepare-assets.py
       - name: Fetch the visually reviewed preview assets and dependency lock
         if: env.MODE == 'render'
@@ -82,26 +82,27 @@ jobs:
         if: env.MODE == 'preview'
         run: |
           mkdir -p output/reviewed-assets/public
-          cp -r public/fonts public/audio output/reviewed-assets/public/
+          cp -r public/fonts output/reviewed-assets/public/
           cp package-lock.json output/reviewed-assets/
           cp output/preview-manifest.json output/reviewed-assets/
-          ffmpeg -y -v error -pattern_type glob -i 'output/previews/*.png' -vf 'scale=480:270,tile=4x6:padding=12:margin=12:color=0xC76848' -frames:v 1 output/contact-sheet.jpg
+          ffmpeg -y -v error -pattern_type glob -i 'output/previews/*.png' -vf 'scale=480:270,tile=4x7:padding=12:margin=12:color=0xC76848' -frames:v 1 output/contact-sheet.jpg
       - name: Extract screenshots from the actual rendered MP4
         if: env.MODE == 'render'
         run: |
           mkdir -p output/video-review
-          for time in 2 5 7 11 14 18 23 26 30 33 37 40 44 48 52 55 59 63 67 71 74; do
-            ffmpeg -y -v error -ss "$time" -i output/toan-9-3-loi-sai-75s.mp4 -frames:v 1 "output/video-review/second-$(printf '%02d' "$time").png"
+          for time in 2 5 7 11 14 18 23 26 30 33 37 40 44 48 52 55 59 63 66 67 70 73 75 78 79; do
+            ffmpeg -y -v error -ss "$time" -i output/toan-9-3-loi-sai-v2-80s.mp4 -frames:v 1 "output/video-review/second-$(printf '%02d' "$time").png"
           done
-          ffmpeg -y -v error -pattern_type glob -i 'output/video-review/*.png' -vf 'scale=480:270,tile=4x6:padding=12:margin=12:color=0xC76848' -frames:v 1 output/video-contact-sheet.jpg
-          ffprobe -v error -show_format -show_streams -of json output/toan-9-3-loi-sai-75s.mp4 > output/metadata.json
+          ffmpeg -y -v error -pattern_type glob -i 'output/video-review/*.png' -vf 'scale=480:270,tile=4x7:padding=12:margin=12:color=0xC76848' -frames:v 1 output/video-contact-sheet.jpg
+          ffprobe -v error -show_format -show_streams -of json output/toan-9-3-loi-sai-v2-80s.mp4 > output/metadata.json
           python3 - <<'PY'
           import json
           data=json.load(open('output/metadata.json'))
           video=next(s for s in data['streams'] if s['codec_type']=='video')
           assert video['width']==1920 and video['height']==1080
-          assert abs(float(data['format']['duration'])-75)<.1
-          assert any(s['codec_type']=='audio' for s in data['streams'])
+          assert abs(float(data['format']['duration'])-80)<.01
+          assert int(video['nb_frames'])==2400
+          assert not any(s['codec_type']=='audio' for s in data['streams']), 'Version 2 must have no audio stream'
           PY
       - name: Upload preview images
         if: success() && env.MODE == 'preview'
@@ -114,7 +115,7 @@ jobs:
             math9/output/preview-manifest.json
           retention-days: 7
           if-no-files-found: error
-      - name: Upload exact fonts, speech, and lock
+      - name: Upload exact fonts and lock (no speech)
         if: success() && env.MODE == 'preview'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -128,7 +129,7 @@ jobs:
         with:
           name: math9-video-${{ github.run_id }}
           path: |
-            math9/output/toan-9-3-loi-sai-75s.mp4
+            math9/output/toan-9-3-loi-sai-v2-80s.mp4
             math9/output/video-review/
             math9/output/video-contact-sheet.jpg
             math9/output/metadata.json
