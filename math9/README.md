@@ -12,9 +12,9 @@ Consistent terracotta background, 120px square grid, 5px strokes. Alfa Slab One 
 
 Install and render only in tienbui12/build-app-for-me via .github/workflows/math9-video.yml on ubuntu-latest. The renderer rejects execution outside GitHub Actions.
 
-1. Dispatch preview; download and inspect the screenshots.
+1. Push changes to ags-builds to run preview; download and inspect the screenshots.
 2. Fix defects and repeat preview.
-3. Dispatch render, supplying the successful visually reviewed preview run ID. The workflow enforces the same source SHA and reuses the exact font files, speech assets and package lock.
+3. Push a tag named math9-render-PREVIEW_RUN_ID pointing at the exact reviewed commit (or dispatch render with that run ID when available). The workflow enforces the same source SHA and reuses the exact font files, speech assets and package lock.
 4. Download and inspect actual video frames and playback.
 5. Keep the verified final MP4 locally. All artifacts expire within seven days. Delete superseded artifacts once the replacement passes review.
 

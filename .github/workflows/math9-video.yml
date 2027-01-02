@@ -105,7 +105,7 @@ jobs:
           PY
       - name: Upload preview images
         if: success() && env.MODE == 'preview'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: math9-preview-${{ github.run_id }}
           path: |
@@ -116,7 +116,7 @@ jobs:
           if-no-files-found: error
       - name: Upload exact fonts, speech, and lock
         if: success() && env.MODE == 'preview'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: math9-reviewed-assets-${{ github.run_id }}
           path: math9/output/reviewed-assets/
@@ -124,7 +124,7 @@ jobs:
           if-no-files-found: error
       - name: Upload video and verification frames
         if: success() && env.MODE == 'render'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: math9-video-${{ github.run_id }}
           path: |
